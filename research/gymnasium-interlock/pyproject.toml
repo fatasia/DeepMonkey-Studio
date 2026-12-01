@@ -1,0 +1,18 @@
+[build-system]
+requires = ["uv_build==0.11.24"]
+build-backend = "uv_build"
+
+[project]
+name = "deepmonkey-gymnasium-interlock"
+version = "0.1.0"
+description = "Offline Gymnasium environment for a simulated motor interlock"
+readme = "README.md"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.12,<3.13"
+dependencies = ["gymnasium==1.2.2", "numpy==2.5.5"]
+
+[project.scripts]
+interlock-demo = "interlock_env.demo:main"
+
+[tool.uv.build-backend]
+module-name = "interlock_env"
