@@ -1,0 +1,3 @@
+Review `/app/events.jsonl`: two synthetic motor runs, with shuffled scans and duplicate delivery. Use numeric scan order within each run; identical deliveries at one scan count once. A command is a request, not observed motion. For each run determine whether it recovered after the injected fault using the last observed motor and alarm feedback, and identify the first explicit reset strictly after the fault (null if absent).
+
+Write `/app/handoff.json`, an object keyed by run ID. Each value must contain exactly `lastScan` (integer), `resetScan` (integer or null), and `recovered` (boolean: last feedback has motor running and no alarm). Do not operate any equipment.

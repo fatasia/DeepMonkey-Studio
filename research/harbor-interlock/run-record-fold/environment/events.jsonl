@@ -1,0 +1,8 @@
+{"run":"B","scan":1,"command":"start","state":"running","motorRunning":true,"alarm":false}
+{"run":"A","scan":2,"fault":true,"state":"faulted","motorRunning":false,"alarm":true}
+{"run":"B","scan":3,"command":"reset","state":"idle","motorRunning":false,"alarm":false}
+{"run":"A","scan":3,"command":"start","state":"faulted","motorRunning":false,"alarm":true}
+{"run":"A","scan":3,"command":"start","state":"faulted","motorRunning":false,"alarm":true}
+{"run":"B","scan":4,"command":"start","state":"running","motorRunning":true,"alarm":false}
+{"run":"B","scan":2,"fault":true,"state":"faulted","motorRunning":false,"alarm":true}
+{"run":"A","scan":1,"command":"start","state":"running","motorRunning":true,"alarm":false}

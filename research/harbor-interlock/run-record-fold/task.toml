@@ -1,0 +1,17 @@
+schema_version = "1.1"
+[task]
+name = "fatasia/interlock-handoff"
+description = "Reconcile two recorded synthetic motor runs after a fault and issue an evidence-based handoff."
+keywords = ["industrial", "simulation", "evidence"]
+[metadata]
+difficulty = "easy"
+category = "data-analysis"
+[agent]
+timeout_sec = 180
+[verifier]
+timeout_sec = 30
+[environment]
+build_timeout_sec = 180
+cpus = 1
+memory_mb = 512
+storage_mb = 1024
