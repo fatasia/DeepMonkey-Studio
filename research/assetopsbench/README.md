@@ -1,4 +1,8 @@
-# AssetOpsBench 本地工具验证
+# Deep Monkey Studio × AssetOpsBench
+
+[English overview](README.en.md) · [Review check with the upstream scorer](static-json-verification.md) · [DeepMonkey-Studio on GitHub](https://github.com/fatasia/DeepMonkey-Studio) · [Project website](https://deepmonkey.studio)
+
+**Start with one counterexample:** compare `world-interlock-05` and `world-interlock-07` in [world.json](world.json). Both finish with a start request after a fault. Without a reset the simulated motor remains stopped with an active alarm; inserting a reset before the final start changes all three reported fields. The scorer check above runs without a model key or hardware.
 
 ## 现状核查
 
