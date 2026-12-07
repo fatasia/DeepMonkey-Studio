@@ -1,18 +1,23 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import type { Modeling3dProvider } from "@bim-studio/contracts";
 import type { FastifyInstance } from "fastify";
 import type { MetadataStore } from "../store.js";
 import { resolveAiSettings } from "./aiRuntimeSettings.js";
 
 const jobs = new Map<string, Modeling3dJob>();
+const { version } = createRequire(import.meta.url)("../../package.json") as { version: string };
+const MESHY_USER_AGENT = `DeepMonkey-Studio/${version}`;
 
 interface Modeling3dJob {
   id: string;
-  provider: "tripo3d" | "tencentHunyuan";
+  provider: Modeling3dProvider;
   status: "pending" | "running" | "success" | "failed";
   progress: number | undefined;
   modelUrl: string | undefined;
   error: string | undefined;
   remoteTaskId?: string;
+  nextPollAt?: number;
   prompt: string;
   createdAt: string;
 }
@@ -24,18 +29,29 @@ export async function registerModeling3dRoutes(
   app.post<{ Body: { prompt?: string; provider?: string } }>("/api/ai/modeling3d/generate", async (request, reply) => {
     const prompt = request.body?.prompt?.trim();
     if (!prompt || prompt.length < 3) return reply.code(400).send({ message: "请输入至少 3 个字符的模型描述" });
-    const providerId = request.body?.provider === "tencentHunyuan" ? "tencentHunyuan" : "tripo3d";
+    const requestedProvider = request.body?.provider;
+    const providerId = requestedProvider === "tencentHunyuan" || requestedProvider === "meshy" ? requestedProvider : "tripo3d";
+    if (providerId === "meshy" && [...prompt].length > 800) return reply.code(400).send({ message: "Meshy 的模型描述最多 800 个字符" });
     const settings = resolveAiSettings(dependencies.store);
     const modeling3d = settings.modeling3d;
     if (!modeling3d) return reply.code(503).send({ message: "3D 生成尚未配置" });
     const provider = modeling3d[providerId];
-    if (!provider?.apiKey || (providerId === "tencentHunyuan" && !provider.secretId)) return reply.code(400).send({ message: providerId === "tripo3d" ? "请在设置页配置 Tripo3D 的 API Key" : "请在设置页配置混元 3D 的 Secret ID 与 Secret Key" });
+    if (!provider?.apiKey || (providerId === "tencentHunyuan" && !provider.secretId)) {
+      const message = providerId === "tencentHunyuan"
+        ? "请在设置页配置混元 3D 的 Secret ID 与 Secret Key"
+        : `请在设置页配置 ${providerId === "meshy" ? "Meshy" : "Tripo3D"} 的 API Key`;
+      return reply.code(400).send({ message });
+    }
     const job: Modeling3dJob = { id: randomUUID(), provider: providerId, status: "pending", prompt, createdAt: new Date().toISOString(), progress: undefined, modelUrl: undefined, error: undefined };
     jobs.set(job.id, job);
     try {
-      job.remoteTaskId = providerId === "tripo3d"
-        ? await createTripoTask(provider.baseUrl, provider.apiKey, prompt)
-        : await createHunyuanTask(provider.baseUrl, provider.secretId!, provider.apiKey, provider.region ?? "ap-guangzhou", provider.model, prompt);
+      if (providerId === "meshy") {
+        Object.assign(job, await createMeshyTask(provider.baseUrl, provider.apiKey, provider.model, prompt));
+      } else {
+        job.remoteTaskId = providerId === "tripo3d"
+          ? await createTripoTask(provider.baseUrl, provider.apiKey, prompt)
+          : await createHunyuanTask(provider.baseUrl, provider.secretId!, provider.apiKey, provider.region ?? "ap-guangzhou", provider.model, prompt);
+      }
       job.status = "running";
     } catch (error) {
       job.status = "failed";
@@ -48,24 +64,97 @@ export async function registerModeling3dRoutes(
   app.get<{ Params: { taskId: string } }>("/api/ai/modeling3d/:taskId", async (request, reply) => {
     const job = jobs.get(request.params.taskId);
     if (!job) return reply.code(404).send({ message: "任务不存在或已过期" });
-    if (job.status === "running" && job.remoteTaskId) {
+    if (job.status === "running" && job.remoteTaskId && (job.nextPollAt ?? 0) <= Date.now()) {
       try {
         const settings = resolveAiSettings(dependencies.store);
         const provider = settings.modeling3d?.[job.provider];
-        if (provider?.apiKey && (job.provider === "tripo3d" || provider.secretId)) {
-          const result = job.provider === "tripo3d"
-            ? await pollTripoTask(provider.baseUrl, provider.apiKey, job.remoteTaskId)
-            : await pollHunyuanTask(provider.baseUrl, provider.secretId!, provider.apiKey, provider.region ?? "ap-guangzhou", job.remoteTaskId);
+        if (provider?.apiKey && (job.provider !== "tencentHunyuan" || provider.secretId)) {
+          const result = job.provider === "meshy"
+            ? await pollMeshyTask(provider.baseUrl, provider.apiKey, job.remoteTaskId)
+            : job.provider === "tripo3d"
+              ? await pollTripoTask(provider.baseUrl, provider.apiKey, job.remoteTaskId)
+              : await pollHunyuanTask(provider.baseUrl, provider.secretId!, provider.apiKey, provider.region ?? "ap-guangzhou", job.remoteTaskId);
           job.status = result.status ?? job.status;
           job.progress = result.progress;
           job.modelUrl = result.modelUrl;
           if (result.error) job.error = result.error;
+          if (result.nextPollAt !== undefined) job.nextPollAt = result.nextPollAt;
         }
       } catch { /* keep state */ }
     }
     reply.header("cache-control", "no-store");
     return { taskId: job.id, status: job.status, progress: job.progress, modelUrl: job.modelUrl, error: job.error, provider: job.provider };
   });
+
+  app.get<{ Params: { taskId: string } }>("/api/ai/modeling3d/:taskId/model", async (request, reply) => {
+    const job = jobs.get(request.params.taskId);
+    if (job?.provider !== "meshy" || job.status !== "success" || !job.modelUrl) {
+      return reply.code(404).send({ message: "Meshy GLB 文件不存在或已过期" });
+    }
+    const url = URL.parse(job.modelUrl);
+    if (url?.origin !== "https://assets.meshy.ai" || url.username || url.password) {
+      return reply.code(502).send({ message: "Meshy GLB 文件地址无效" });
+    }
+    try {
+      const res = await fetch(url, {
+        headers: { "User-Agent": MESHY_USER_AGENT },
+        redirect: "error",
+        signal: AbortSignal.timeout(120_000),
+      });
+      if (!res.ok || !res.body) return reply.code(502).send({ message: "Meshy GLB 文件无法下载" });
+      return reply.header("cache-control", "no-store")
+        .header("content-disposition", 'attachment; filename="meshy.glb"')
+        .header("x-content-type-options", "nosniff")
+        .type("model/gltf-binary").send(res.body);
+    } catch {
+      return reply.code(502).send({ message: "Meshy GLB 文件无法下载" });
+    }
+  });
+}
+
+function meshyHeaders(apiKey: string) {
+  return { Authorization: "Bearer " + apiKey, "User-Agent": MESHY_USER_AGENT };
+}
+
+function meshyNextPollAt(response: Response): number {
+  const seconds = Number(response.headers.get("Retry-After") ?? 5);
+  return Date.now() + (Number.isFinite(seconds) && seconds >= 0 ? seconds : 5) * 1000;
+}
+
+async function createMeshyTask(baseUrl: string, apiKey: string, model: string, prompt: string) {
+  const res = await fetch(baseUrl + "/openapi/v2/text-to-3d", {
+    method: "POST",
+    headers: { ...meshyHeaders(apiKey), "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt, ai_model: model, should_texture: false, target_formats: ["glb"] }),
+  });
+  const data = await res.json().catch(() => null) as { id?: string; message?: string } | null;
+  if (!res.ok || !data?.id) throw new Error(data?.message || `Meshy submit failed (HTTP ${res.status})`);
+  return { remoteTaskId: data.id, nextPollAt: meshyNextPollAt(res) };
+}
+
+async function pollMeshyTask(baseUrl: string, apiKey: string, taskId: string): Promise<Partial<Modeling3dJob>> {
+  const res = await fetch(baseUrl + "/openapi/v2/tasks/" + encodeURIComponent(taskId), { headers: meshyHeaders(apiKey) });
+  if (res.status === 429 || res.status >= 500) return { nextPollAt: meshyNextPollAt(res) };
+  const data = await res.json().catch(() => null) as {
+    status?: string;
+    progress?: number;
+    output?: { model_urls?: { glb?: string } };
+    task_error?: { message?: string };
+    message?: string;
+  } | null;
+  if (!res.ok) return { status: "failed", error: data?.message || `Meshy poll failed (HTTP ${res.status})` };
+  const progress = data?.progress;
+  switch (data?.status) {
+    case "SUCCEEDED": {
+      const modelUrl = data.output?.model_urls?.glb;
+      return modelUrl ? { status: "success", progress, modelUrl } : { status: "failed", progress, error: "Meshy did not return a GLB URL" };
+    }
+    case "FAILED":
+    case "CANCELED":
+      return { status: "failed", progress, error: data.task_error?.message || "Meshy generation failed" };
+    default:
+      return { status: "running", progress, nextPollAt: meshyNextPollAt(res) };
+  }
 }
 
 async function createTripoTask(baseUrl: string, apiKey: string, prompt: string): Promise<string> {

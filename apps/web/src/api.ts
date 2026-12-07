@@ -697,7 +697,7 @@ export const api = {
   ...createSceneEditAuditApi(request),
   ...createSemanticModelApi(request),
   ...createOntologyApi(request),
-  ...createModeling3dApi(request),
+  ...createModeling3dApi(request, (url) => serverClient.open(url)),
   ...createAssistantSessionApi(request),
   ...createAiApi(request, (url, init) => serverClient.open(url, init)),
 };

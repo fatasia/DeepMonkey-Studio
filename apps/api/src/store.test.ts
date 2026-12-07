@@ -99,6 +99,13 @@ describe("JsonStore AI settings", () => {
           protocol: "auto",
           apiKey: "hunyuan-secret",
         },
+        meshy: {
+          providerId: "ai.meshy",
+          baseUrl: "https://api.meshy.ai",
+          model: "latest",
+          protocol: "auto",
+          apiKey: "meshy-test-key",
+        },
       },
     });
 
@@ -106,6 +113,9 @@ describe("JsonStore AI settings", () => {
     expect(saved.modeling3d?.tripo3d).not.toHaveProperty("apiKey");
     expect(saved.modeling3d?.tencentHunyuan).not.toHaveProperty("apiKey");
     expect(store.getAiSettings()?.modeling3d?.tripo3d.apiKey).toBe("tripo-secret");
+    expect(saved.modeling3d?.meshy).toMatchObject({ apiKeyConfigured: true });
+    expect(saved.modeling3d?.meshy).not.toHaveProperty("apiKey");
+    expect(store.getAiSettings()?.modeling3d?.meshy?.apiKey).toBe("meshy-test-key");
   });
 });
 

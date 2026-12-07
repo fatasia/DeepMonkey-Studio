@@ -116,6 +116,7 @@ export abstract class JsonStoreFoundation {
       ? {
           tripo3d: publicModeling3dSettings(modeling3d.tripo3d),
           tencentHunyuan: publicModeling3dSettings(modeling3d.tencentHunyuan),
+          ...(modeling3d.meshy ? { meshy: publicModeling3dSettings(modeling3d.meshy) } : {}),
         }
       : undefined;
     return this.runDocumentMutation((candidate) => {

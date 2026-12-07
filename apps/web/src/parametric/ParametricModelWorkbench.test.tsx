@@ -11,7 +11,7 @@ describe("ParametricModelWorkbench", () => {
   it("keeps the capability as a focused secondary asset flow", () => {
     const html = renderToStaticMarkup(<ParametricModelWorkbench projectId="default" locale="zh-CN" onClose={() => undefined} onSaved={() => undefined} />);
     expect(html).toContain("模型生成");
-    expect(html.match(/role="tab"/g)).toHaveLength(3);
+    expect(html.match(/role="tab"/g)).toHaveLength(4);
     expect(html.match(/role="tabpanel"/g)).toHaveLength(2);
     expect(html).toContain('id="parametric-mode-tab"');
     expect(html).toContain('aria-controls="parametric-mode-panel"');
@@ -21,6 +21,7 @@ describe("ParametricModelWorkbench", () => {
     expect(html).toContain("参数生成");
     expect(html).toContain("Tripo3D");
     expect(html).toContain("混元 3D");
+    expect(html).toContain('id="meshy-mode-tab"');
     expect(html).toContain('aria-label="模型语言描述"');
     expect(html).toContain("设备安装板");
     expect(html).toContain("更新预览");
@@ -41,7 +42,9 @@ describe("ParametricModelWorkbench", () => {
     expect(parametricModeForTabKey("tripo3d", "ArrowRight")).toBe("tencentHunyuan");
     expect(parametricModeForTabKey("tripo3d", "ArrowLeft")).toBe("parametric");
     expect(parametricModeForTabKey("tencentHunyuan", "Home")).toBe("parametric");
-    expect(parametricModeForTabKey("parametric", "End")).toBe("tencentHunyuan");
+    expect(parametricModeForTabKey("tencentHunyuan", "ArrowRight")).toBe("meshy");
+    expect(parametricModeForTabKey("meshy", "ArrowRight")).toBe("parametric");
+    expect(parametricModeForTabKey("parametric", "End")).toBe("meshy");
     expect(parametricModeForTabKey("parametric", "Enter")).toBeUndefined();
   });
 

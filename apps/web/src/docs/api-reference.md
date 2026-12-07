@@ -9,7 +9,7 @@
 - 编辑器脚本 API：`studio` 和 `ctx` 面向项目内的二维组件、三维对象、相机、动画、数据和业务事件。Worker 脚本没有 DOM、`window`、`document` 或原始渲染器。
 - Studio HTTP API：浏览器通过当前登录会话访问 `/api/...`。认证、项目权限和审计由 API 服务处理，前端不直接拼接数据库请求。
 - 云渲染 Worker API：独立 Worker 只暴露版本化 `/v1/...` 接口，必须带 `Authorization: Bearer <token>`。根地址没有业务路由，直接访问根地址返回 `404` 是正常现象。
-- 3D 生成供应商：Tripo3D 与腾讯混元 3D 的地址、模型、协议和密钥在“设置 → AI 大模型 → 3D 生成”保存。没有对应适配器注册时，保存配置不等于已连通或已调用供应商。
+- 3D 生成供应商：Tripo3D、腾讯混元 3D 与 Meshy 在“设置 → AI 大模型 → 3D 生成”配置。没有对应适配器注册时，保存配置不等于已连通或已调用供应商。
 
 ## `studio` Worker API
 
@@ -103,6 +103,7 @@ curl https://worker.example.com/v1/sessions \
 
 - Tripo3D：Provider ID、V3 Base URL、模型名、协议和 API Key。
 - 腾讯混元 3D：Provider ID、腾讯云 API 地址、模型名、协议和 API Key。
+- Meshy：使用官方 API 地址、API Key 和几何模型（默认 `latest`），仅生成无贴图的 GLB 网格。
 - 密钥只在保存请求中提交；再次读取只返回 `apiKeyConfigured`，不会回显明文。
 - 配置可先保存，再由对应适配器负责连接测试、异步任务轮询、结果下载和资源入库。没有适配器时，页面明确显示“仅保存配置”，不把配置伪装成生成成功。
 

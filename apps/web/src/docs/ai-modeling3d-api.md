@@ -1,10 +1,10 @@
 # AI 3D 生成 API 参考
 
-Tripo3D 与腾讯混元 3D 通过平台服务端创建和查询生成任务。先配置供应商，再提交描述；模型生成完成后检查结果并导入场景。
+Tripo3D、腾讯混元 3D 与 Meshy 通过平台服务端创建和查询生成任务。先配置供应商，再提交描述；模型生成完成后检查结果并导入场景。
 
 ## 配置与使用
 
-在“设置 → AI 大模型 → 3D 生成”配置服务。Tripo3D 使用 API Key；腾讯混元 3D 使用 Secret ID、Secret Key、地域和模型版本。供应商凭据由服务端使用。
+在“设置 → AI 大模型 → 3D 生成”配置服务。Tripo3D 和 Meshy 使用 API Key；腾讯混元 3D 使用 Secret ID、Secret Key、地域和模型版本。供应商凭据由服务端使用。保存 Meshy 密钥后，在模型生成工作台选择 Meshy 标签页。
 
 进入参数化生成页面，选择供应商，输入至少 3 个字符的模型描述，点击“开始生成”。完成后预览或下载模型，再决定是否导入场景。首次使用先生成一个简单零件，检查尺寸、朝向与材质。
 
@@ -24,7 +24,7 @@ Content-Type: application/json
 }
 ```
 
-`prompt` 为必填字符串，去除首尾空格后至少 3 个字符。`provider` 使用 `tripo3d` 或 `tencentHunyuan`；省略时选择 Tripo3D。
+`prompt` 为必填字符串，去除首尾空格后至少 3 个字符；Meshy 最多支持 800 个字符。`provider` 使用 `tripo3d`、`tencentHunyuan` 或 `meshy`；省略时选择 Tripo3D。
 
 提交响应包含 `taskId`、`status` 和 `provider`。供应商提交失败时，响应也可能携带 `status: "failed"` 和 `error`；调用方必须检查任务状态，不能仅按 HTTP 成功码判断生成成功。
 
@@ -49,6 +49,8 @@ GET /api/ai/modeling3d/:taskId
 ## 供应商适配方式
 
 当前 Tripo3D 适配器向已配置 Base URL 的 `/v2/openapi/task` 提交 `text_to_model` 请求，并查询同一路径下的任务 ID。成功结果优先读取 `pbr_model`，其次读取 `model`。服务地址与协议版本应和所部署适配器一致。
+
+Meshy 通过 [Text to 3D v2](https://docs.meshy.ai/api/v2/text-to-3d) 的 `POST /openapi/v2/text-to-3d` 提交单步任务，再通过 `GET /openapi/v2/tasks/{id}` 查询进度。此适配器仅生成无贴图的 GLB 网格；几何模型默认为 `latest`（跟随 Meshy 最新标准模型），也可在设置里指定仍受支持的几何模型。工作台通过 `GET /api/ai/modeling3d/:taskId/model` 读取已完成任务的 GLB 以导入项目，无需浏览器跨域访问 Meshy 的下载服务。生成的链接会过期，请及时导入项目。
 
 腾讯混元适配器使用 TC3-HMAC-SHA256 签名，以 `SubmitHunyuanTo3DProJob` 创建任务，以 `QueryHunyuanTo3DProJob` 查询结果。当前实现使用 `ai3d` 服务和 `2025-05-13` API 版本；返回文件优先选择 GLB。Secret Key 用于签名，不能当成 Bearer Token 调用。
 

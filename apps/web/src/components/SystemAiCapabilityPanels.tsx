@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Box, PlugZap, Power, Save } from "lucide-react";
-import type { AiModelProviderSettings, AiProviderSettings } from "@bim-studio/contracts";
+import type { AiModelProviderSettings, AiProviderSettings, Modeling3dProvider } from "@bim-studio/contracts";
 import { api, type SystemPluginSummary } from "../api";
 type Translate = (zh: string, en: string) => string;
 
@@ -62,8 +62,9 @@ export function AiPluginPanel({ t, plugins, onReload, onError }: { t: Translate;
   );
 }
 
-type Modeling3dProviderKey = "tripo3d" | "tencentHunyuan";
-type Modeling3dSettings = Record<Modeling3dProviderKey, AiModelProviderSettings>;
+type Modeling3dSettings = Record<Modeling3dProvider, AiModelProviderSettings>;
+
+const EMPTY_MODELING_3D_KEYS: Record<Modeling3dProvider, string> = { tripo3d: "", tencentHunyuan: "", meshy: "" };
 
 const DEFAULT_MODELING_3D_SETTINGS: Modeling3dSettings = {
   tripo3d: {
@@ -79,6 +80,7 @@ const DEFAULT_MODELING_3D_SETTINGS: Modeling3dSettings = {
     protocol: "auto",
     region: "ap-guangzhou",
   },
+  meshy: { providerId: "ai.meshy", baseUrl: "https://api.meshy.ai", model: "latest", protocol: "auto" },
 };
 
 export function AiModelingSettingsPanel({
@@ -95,13 +97,14 @@ export function AiModelingSettingsPanel({
   const [settings, setSettings] = useState<Modeling3dSettings>(() => ({
     tripo3d: { ...DEFAULT_MODELING_3D_SETTINGS.tripo3d, ...(initial?.tripo3d ?? {}) },
     tencentHunyuan: { ...DEFAULT_MODELING_3D_SETTINGS.tencentHunyuan, ...(initial?.tencentHunyuan ?? {}) },
+    meshy: { ...DEFAULT_MODELING_3D_SETTINGS.meshy, ...(initial?.meshy ?? {}) },
   }));
-  const [apiKeys, setApiKeys] = useState<Record<Modeling3dProviderKey, string>>({ tripo3d: "", tencentHunyuan: "" });
-  const [secretIds, setSecretIds] = useState<Record<Modeling3dProviderKey, string>>({ tripo3d: "", tencentHunyuan: "" });
+  const [apiKeys, setApiKeys] = useState(EMPTY_MODELING_3D_KEYS);
+  const [secretIds, setSecretIds] = useState(EMPTY_MODELING_3D_KEYS);
   const [busy, setBusy] = useState(false);
-  const [activeProvider, setActiveProvider] = useState<Modeling3dProviderKey>("tripo3d");
+  const [activeProvider, setActiveProvider] = useState<Modeling3dProvider>("tripo3d");
 
-  function update(provider: Modeling3dProviderKey, patch: Partial<AiModelProviderSettings>) {
+  function update(provider: Modeling3dProvider, patch: Partial<AiModelProviderSettings>) {
     setSettings((current) => ({ ...current, [provider]: { ...current[provider], ...patch } }));
   }
 
@@ -111,10 +114,14 @@ export function AiModelingSettingsPanel({
       const modeling3d = {
         tripo3d: { ...settings.tripo3d, ...(apiKeys.tripo3d.trim() ? { apiKey: apiKeys.tripo3d.trim() } : {}) },
         tencentHunyuan: { ...settings.tencentHunyuan, ...(secretIds.tencentHunyuan.trim() ? { secretId: secretIds.tencentHunyuan.trim() } : {}), ...(apiKeys.tencentHunyuan.trim() ? { apiKey: apiKeys.tencentHunyuan.trim() } : {}) },
+        meshy: { ...settings.meshy, ...(apiKeys.meshy.trim() ? { apiKey: apiKeys.meshy.trim() } : {}) },
       };
-      onSaved(await api.saveAiSettings({ modeling3d }));
-      setApiKeys({ tripo3d: "", tencentHunyuan: "" });
-      setSecretIds({ tripo3d: "", tencentHunyuan: "" });
+      const saved = await api.saveAiSettings({ modeling3d });
+      const meshy = saved.modeling3d?.meshy;
+      if (meshy) update("meshy", meshy);
+      onSaved(saved);
+      setApiKeys(EMPTY_MODELING_3D_KEYS);
+      setSecretIds(EMPTY_MODELING_3D_KEYS);
     } catch (reason) {
       onError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -133,22 +140,29 @@ export function AiModelingSettingsPanel({
       <nav className="system-ai-provider-tabs" aria-label={t("3D 生成供应商", "3D generation provider")}>
         <button type="button" className={activeProvider === "tripo3d" ? "active" : ""} onClick={() => setActiveProvider("tripo3d")}>Tripo3D</button>
         <button type="button" className={activeProvider === "tencentHunyuan" ? "active" : ""} onClick={() => setActiveProvider("tencentHunyuan")}>{t("混元 3D", "Hunyuan 3D")}</button>
+        <button type="button" className={activeProvider === "meshy" ? "active" : ""} onClick={() => setActiveProvider("meshy")}>Meshy</button>
       </nav>
       {(() => {
         const provider = activeProvider;
         const value = settings[provider];
+        const configured = (value.apiKeyConfigured || apiKeys[provider].trim())
+          && (provider !== "tencentHunyuan" || value.secretIdConfigured || secretIds[provider].trim());
         return (
           <article>
             <div className="system-ai-3d-card-heading">
-              <strong>{provider === "tripo3d" ? t("Tripo3D", "Tripo3D") : t("腾讯混元 3D", "Tencent Hunyuan 3D")}</strong>
-              <span className={(value.apiKeyConfigured || apiKeys[provider].trim()) && (provider === "tripo3d" || value.secretIdConfigured || secretIds[provider].trim()) ? "configured" : ""}>
-                {(value.apiKeyConfigured || apiKeys[provider].trim()) && (provider === "tripo3d" || value.secretIdConfigured || secretIds[provider].trim()) ? t("已配置", "Configured") : t("未配置", "Not configured")}
+              <strong>{provider === "meshy" ? "Meshy" : provider === "tripo3d" ? "Tripo3D" : t("腾讯混元 3D", "Tencent Hunyuan 3D")}</strong>
+              <span className={configured ? "configured" : ""}>
+                {configured ? t("已配置", "Configured") : t("未配置", "Not configured")}
               </span>
             </div>
             <label>
               <span>Base URL</span>
-              <input value={value.baseUrl} onChange={(event) => update(provider, { baseUrl: event.target.value })} />
+              <input value={value.baseUrl} readOnly={provider === "meshy"} onChange={(event) => update(provider, { baseUrl: event.target.value })} />
             </label>
+            {provider === "meshy" && <label>
+              <span>{t("几何模型", "Geometry model")}</span>
+              <input value={value.model} placeholder="latest" onChange={(event) => update(provider, { model: event.target.value })} />
+            </label>}
             {provider === "tencentHunyuan" && <label>
               <span>{t("地域", "Region")}</span>
               <select value={value.region ?? "ap-guangzhou"} onChange={(event) => update(provider, { region: event.target.value })}>
@@ -161,7 +175,7 @@ export function AiModelingSettingsPanel({
               <input type="password" value={secretIds[provider]} placeholder={value.secretIdConfigured ? t("已配置，留空保持不变", "Configured; leave blank to keep") : "SecretId"} onChange={(event) => setSecretIds((current) => ({ ...current, [provider]: event.target.value }))} />
             </label>}
             <label>
-              <span>{provider === "tripo3d" ? "API Key" : "Secret Key"}</span>
+              <span>{provider === "tencentHunyuan" ? "Secret Key" : "API Key"}</span>
               <input
                 type="password"
                 value={apiKeys[provider]}

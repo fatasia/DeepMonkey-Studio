@@ -76,6 +76,35 @@ describe("AI runtime settings", () => {
     expect(publicSettings.modeling3d?.tripo3d).not.toHaveProperty("apiKey");
     expect(publicSettings.modeling3d?.tencentHunyuan).not.toHaveProperty("apiKey");
     expect(publicSettings.modeling3d?.tencentHunyuan).not.toHaveProperty("secretId");
+    expect(publicSettings.modeling3d?.meshy).toMatchObject({ model: "latest", apiKeyConfigured: false });
+  });
+
+  it("keeps the Meshy key when changing the model without changing the official endpoint", () => {
+    const meshy = {
+      providerId: "ai.meshy",
+      baseUrl: "https://api.meshy.ai",
+      model: "latest",
+      protocol: "auto" as const,
+      apiKey: "meshy-test-key",
+    };
+    const saved = mergeAiSettingsDraft(current, {
+      modeling3d: { tripo3d: current, tencentHunyuan: current, meshy },
+    });
+    const updated = mergeAiSettingsDraft(saved, {
+      modeling3d: {
+        tripo3d: current,
+        tencentHunyuan: current,
+        meshy: { providerId: meshy.providerId, baseUrl: "https://example.test", protocol: "auto", model: "meshy-6-lite" },
+      },
+    });
+    expect(updated.modeling3d?.meshy).toMatchObject({
+      apiKey: "meshy-test-key",
+      baseUrl: "https://api.meshy.ai",
+      model: "meshy-6-lite",
+    });
+    const publicMeshy = publicAiSettings(updated).modeling3d?.meshy;
+    expect(publicMeshy?.apiKeyConfigured).toBe(true);
+    expect(publicMeshy).not.toHaveProperty("apiKey");
   });
 });
 

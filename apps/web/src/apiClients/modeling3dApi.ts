@@ -1,9 +1,11 @@
+import type { Modeling3dProvider } from "@bim-studio/contracts";
+
 type ApiRequest = <T>(url: string, init?: RequestInit) => Promise<T>;
 
 export interface Modeling3dSubmitResult {
   taskId: string;
   status: "pending" | "running" | "success" | "failed";
-  provider: "tripo3d" | "tencentHunyuan";
+  provider: Modeling3dProvider;
   error?: string;
 }
 
@@ -13,12 +15,12 @@ export interface Modeling3dStatus {
   progress?: number;
   modelUrl?: string;
   error?: string;
-  provider: "tripo3d" | "tencentHunyuan";
+  provider: Modeling3dProvider;
 }
 
-export function createModeling3dApi(request: ApiRequest) {
+export function createModeling3dApi(request: ApiRequest, open: (url: string) => Promise<Response>) {
   return {
-    submit: (prompt: string, provider: "tripo3d" | "tencentHunyuan") =>
+    submit: (prompt: string, provider: Modeling3dProvider) =>
       request<Modeling3dSubmitResult>("/api/ai/modeling3d/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -26,5 +28,7 @@ export function createModeling3dApi(request: ApiRequest) {
       }),
     poll: (taskId: string) =>
       request<Modeling3dStatus>("/api/ai/modeling3d/" + taskId),
+    downloadMeshyModel: async (taskId: string) =>
+      (await open(`/api/ai/modeling3d/${encodeURIComponent(taskId)}/model`)).blob(),
   };
 }
