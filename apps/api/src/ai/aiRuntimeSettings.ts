@@ -132,6 +132,12 @@ const MODELING_3D_DEFAULTS = {
     protocol: "auto" as const,
     region: "ap-guangzhou",
   },
+  meshy: {
+    providerId: "ai.meshy",
+    baseUrl: "https://api.meshy.ai",
+    model: "latest",
+    protocol: "auto" as const,
+  },
 };
 
 function mergeModeling3dSettings(
@@ -141,6 +147,11 @@ function mergeModeling3dSettings(
   return {
     tripo3d: mergeModeling3dProvider(current?.tripo3d, draft?.tripo3d, MODELING_3D_DEFAULTS.tripo3d),
     tencentHunyuan: mergeModeling3dProvider(current?.tencentHunyuan, draft?.tencentHunyuan, MODELING_3D_DEFAULTS.tencentHunyuan),
+    meshy: mergeModeling3dProvider(current?.meshy, {
+      ...MODELING_3D_DEFAULTS.meshy,
+      model: draft?.meshy?.model || current?.meshy?.model || MODELING_3D_DEFAULTS.meshy.model,
+      ...(draft?.meshy?.apiKey ? { apiKey: draft.meshy.apiKey } : {}),
+    }, MODELING_3D_DEFAULTS.meshy),
   };
 }
 
@@ -172,6 +183,7 @@ function publicModeling3dSettings(
   return {
     tripo3d: publicModeling3dProvider(settings.tripo3d),
     tencentHunyuan: publicModeling3dProvider(settings.tencentHunyuan),
+    ...(settings.meshy ? { meshy: publicModeling3dProvider(settings.meshy) } : {}),
   };
 }
 

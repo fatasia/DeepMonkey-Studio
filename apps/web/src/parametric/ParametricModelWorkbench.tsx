@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { AlertTriangle, Box, CheckCircle2, Download, LoaderCircle, Play, Save, Sparkles, WandSparkles, X } from "lucide-react";
 import { PARAMETRIC_CAD_TEMPLATES } from "@bim-studio/parametric-modeling-plugin";
+import type { Modeling3dProvider } from "@bim-studio/contracts";
 import type { AppLocale } from "../i18n";
 import { translate as tr } from "../i18n";
 import { ParametricBindingEditor } from "./ParametricBindingEditor";
@@ -11,12 +12,13 @@ import Modeling3dPanel from "./Modeling3dPanel";
 import { api } from "../api";
 import "./ParametricModelWorkbench.css";
 
-type GenerationMode = "parametric" | "tripo3d" | "tencentHunyuan";
-const GENERATION_MODES: GenerationMode[] = ["parametric", "tripo3d", "tencentHunyuan"];
+type GenerationMode = "parametric" | Modeling3dProvider;
+const GENERATION_MODES: GenerationMode[] = ["parametric", "tripo3d", "tencentHunyuan", "meshy"];
+const AI_MODE_TAB_IDS: Record<Modeling3dProvider, string> = { tripo3d: "tripo-mode-tab", tencentHunyuan: "hunyuan-mode-tab", meshy: "meshy-mode-tab" };
 
 export function parametricModeForTabKey(current: GenerationMode, key: string): GenerationMode | undefined {
   if (key === "Home") return "parametric";
-  if (key === "End") return "tencentHunyuan";
+  if (key === "End") return GENERATION_MODES.at(-1);
   const index = GENERATION_MODES.indexOf(current);
   if (["ArrowRight", "ArrowDown"].includes(key)) return GENERATION_MODES[(index + 1) % GENERATION_MODES.length];
   if (["ArrowLeft", "ArrowUp"].includes(key)) return GENERATION_MODES[(index - 1 + GENERATION_MODES.length) % GENERATION_MODES.length];
@@ -29,6 +31,7 @@ export default function ParametricModelWorkbench(props: ParametricWorkbenchOptio
   const parametricTab = useRef<HTMLButtonElement>(null);
   const tripoTab = useRef<HTMLButtonElement>(null);
   const hunyuanTab = useRef<HTMLButtonElement>(null);
+  const meshyTab = useRef<HTMLButtonElement>(null);
   const [mode, setMode] = useState<GenerationMode>("parametric");
   const busy = state.phase !== "idle";
   const canSave = state.current && state.validation.valid && !busy;
@@ -52,7 +55,7 @@ export default function ParametricModelWorkbench(props: ParametricWorkbenchOptio
     if (!next) return;
     event.preventDefault();
     setMode(next);
-    (next === "parametric" ? parametricTab : next === "tripo3d" ? tripoTab : hunyuanTab).current?.focus();
+    ({ parametric: parametricTab, tripo3d: tripoTab, tencentHunyuan: hunyuanTab, meshy: meshyTab })[next].current?.focus();
   }
 
   return <dialog className={`parametric-workbench${props.embedded ? " parametric-workbench-page" : ""}`} ref={dialog} open={props.embedded || undefined} aria-labelledby="parametric-title"
@@ -64,8 +67,9 @@ export default function ParametricModelWorkbench(props: ParametricWorkbenchOptio
         <h2 id="parametric-title">{tr(locale, "模型生成", "Model generation")}</h2>
         <div className="parametric-mode-tabs" role="tablist" aria-label={tr(locale, "生成模式", "Generation mode")}>
           <button ref={parametricTab} id="parametric-mode-tab" type="button" role="tab" aria-controls="parametric-mode-panel" aria-selected={mode === "parametric"} tabIndex={mode === "parametric" ? 0 : -1} className={mode === "parametric" ? "active" : ""} onKeyDown={handleTabKeyDown} onClick={() => setMode("parametric")}>{tr(locale, "参数生成", "Parametric")}</button>
-          <button ref={tripoTab} id="tripo-mode-tab" type="button" role="tab" aria-controls="ai-mode-panel" aria-selected={mode === "tripo3d"} tabIndex={mode === "tripo3d" ? 0 : -1} className={mode === "tripo3d" ? "active" : ""} onKeyDown={handleTabKeyDown} onClick={() => setMode("tripo3d")}>Tripo3D</button>
-          <button ref={hunyuanTab} id="hunyuan-mode-tab" type="button" role="tab" aria-controls="ai-mode-panel" aria-selected={mode === "tencentHunyuan"} tabIndex={mode === "tencentHunyuan" ? 0 : -1} className={mode === "tencentHunyuan" ? "active" : ""} onKeyDown={handleTabKeyDown} onClick={() => setMode("tencentHunyuan")}>{tr(locale, "混元 3D", "Hunyuan 3D")}</button>
+          <button ref={tripoTab} id={AI_MODE_TAB_IDS.tripo3d} type="button" role="tab" aria-controls="ai-mode-panel" aria-selected={mode === "tripo3d"} tabIndex={mode === "tripo3d" ? 0 : -1} className={mode === "tripo3d" ? "active" : ""} onKeyDown={handleTabKeyDown} onClick={() => setMode("tripo3d")}>Tripo3D</button>
+          <button ref={hunyuanTab} id={AI_MODE_TAB_IDS.tencentHunyuan} type="button" role="tab" aria-controls="ai-mode-panel" aria-selected={mode === "tencentHunyuan"} tabIndex={mode === "tencentHunyuan" ? 0 : -1} className={mode === "tencentHunyuan" ? "active" : ""} onKeyDown={handleTabKeyDown} onClick={() => setMode("tencentHunyuan")}>{tr(locale, "混元 3D", "Hunyuan 3D")}</button>
+          <button ref={meshyTab} id={AI_MODE_TAB_IDS.meshy} type="button" role="tab" aria-controls="ai-mode-panel" aria-selected={mode === "meshy"} tabIndex={mode === "meshy" ? 0 : -1} className={mode === "meshy" ? "active" : ""} onKeyDown={handleTabKeyDown} onClick={() => setMode("meshy")}>Meshy</button>
         </div>
       </div>
       {props.sourceModel?.generation?.kind === "parametric" && <span>v{props.sourceModel.generation.revision} → v{props.sourceModel.generation.revision + 1}</span>}
@@ -111,10 +115,10 @@ export default function ParametricModelWorkbench(props: ParametricWorkbenchOptio
         </fieldset>
       </aside>
     </div>
-    <div id="ai-mode-panel" className="parametric-body mode-ai" role="tabpanel" aria-labelledby={mode === "tripo3d" ? "tripo-mode-tab" : "hunyuan-mode-tab"} hidden={mode === "parametric"}>
+    <div id="ai-mode-panel" className="parametric-body mode-ai" role="tabpanel" aria-labelledby={mode === "parametric" ? undefined : AI_MODE_TAB_IDS[mode]} hidden={mode === "parametric"}>
       <section className="parametric-ai-surface" aria-label={tr(locale, "AI 生成", "AI generation")}>
-        {mode !== "parametric" && <Modeling3dPanel key={mode} locale={locale} provider={mode} onImport={async (modelUrl, provider) => {
-          const blob = await api.downloadExternalModel(modelUrl);
+        {mode !== "parametric" && <Modeling3dPanel key={mode} locale={locale} provider={mode} onImport={async (modelUrl, provider, taskId) => {
+          const blob = provider === "meshy" ? await api.downloadMeshyModel(taskId) : await api.downloadExternalModel(modelUrl);
           const model = await api.uploadModel(props.projectId, new File([blob], `${provider}-${Date.now()}.glb`, { type: "model/gltf-binary" }));
           await props.onSaved(model);
         }} />}

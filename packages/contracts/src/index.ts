@@ -102,8 +102,11 @@ export interface AiProviderSettings {
   modeling3d?: {
     tripo3d: AiModelProviderSettings;
     tencentHunyuan: AiModelProviderSettings;
+    meshy?: AiModelProviderSettings;
   };
 }
+
+export type Modeling3dProvider = keyof NonNullable<AiProviderSettings["modeling3d"]>;
 
 export type AiModelCatalogFailure = {
   ok: false;

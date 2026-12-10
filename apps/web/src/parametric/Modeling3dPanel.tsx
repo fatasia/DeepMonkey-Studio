@@ -1,27 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Box, Download, LoaderCircle, Save, Sparkles } from "lucide-react";
+import type { Modeling3dProvider } from "@bim-studio/contracts";
 import type { AppLocale } from "../i18n";
 import { translate as tr } from "../i18n";
 import { api } from "../api";
 import type { Modeling3dStatus } from "../apiClients/modeling3dApi";
 import "./Modeling3dPanel.css";
 
-type ProviderId = "tripo3d" | "tencentHunyuan";
-
 interface Props {
   locale: AppLocale;
-  provider?: ProviderId;
-  onImport?: (modelUrl: string, provider: ProviderId) => Promise<void> | void;
+  provider?: Modeling3dProvider;
+  onImport?: (modelUrl: string, provider: Modeling3dProvider, taskId: string) => Promise<void> | void;
 }
 
 const MODELING_SAMPLES = {
   tripo3d: ["低多边形六轴机械臂，工业灰，PBR 材质", "带法兰和螺栓孔的离心泵", "现代工厂用 AGV 搬运机器人"],
   tencentHunyuan: ["写实风格工业控制柜，双开门", "不锈钢储罐，顶部管口与支腿", "紧凑型协作机器人，白色外壳"],
-} satisfies Record<ProviderId, string[]>;
+  meshy: ["带四个安装孔的法兰", "带散热片的电机外壳", "带护罩的工业风扇"],
+} satisfies Record<Modeling3dProvider, string[]>;
 
 export default function Modeling3dPanel({ locale, provider: fixedProvider, onImport }: Props) {
   const [prompt, setPrompt] = useState("");
-  const [selectedProvider, setSelectedProvider] = useState<ProviderId>(fixedProvider ?? "tripo3d");
+  const [selectedProvider, setSelectedProvider] = useState<Modeling3dProvider>(fixedProvider ?? "tripo3d");
   const [job, setJob] = useState<Modeling3dStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
@@ -63,10 +63,11 @@ export default function Modeling3dPanel({ locale, provider: fixedProvider, onImp
     <section className="modeling3d-panel" aria-label={tr(locale, "AI 3D 生成", "AI 3D generation")} aria-busy={busy || undefined}>
       <div className="modeling3d-header">
         <Sparkles size={16} />
-        <h4>{provider === "tripo3d" ? "Tripo3D" : tr(locale, "腾讯混元 3D", "Tencent Hunyuan 3D")}</h4>
-        {!fixedProvider && <select value={provider} disabled={busy} onChange={(e) => setSelectedProvider(e.target.value as ProviderId)} aria-label={tr(locale, "选择供应商", "Provider")}>
+        <h4>{provider === "meshy" ? "Meshy" : provider === "tripo3d" ? "Tripo3D" : tr(locale, "腾讯混元 3D", "Tencent Hunyuan 3D")}</h4>
+        {!fixedProvider && <select value={provider} disabled={busy} onChange={(e) => setSelectedProvider(e.target.value as Modeling3dProvider)} aria-label={tr(locale, "选择供应商", "Provider")}>
           <option value="tripo3d">Tripo3D</option>
           <option value="tencentHunyuan">{tr(locale, "腾讯混元 3D", "Tencent Hunyuan 3D")}</option>
+          <option value="meshy">Meshy</option>
         </select>}
       </div>
       <textarea
@@ -74,9 +75,9 @@ export default function Modeling3dPanel({ locale, provider: fixedProvider, onImp
         aria-label={tr(locale, "模型生成描述", "Model generation prompt")}
         value={prompt}
         disabled={busy}
-        maxLength={2000}
+        maxLength={provider === "meshy" ? 800 : 2000}
         onChange={(e) => setPrompt(e.target.value)}
-        placeholder={tr(locale, "描述外形、结构、材质与风格", "Describe shape, structure, material, and style")}
+        placeholder={provider === "meshy" ? tr(locale, "描述外形与结构（仅生成网格）", "Describe shape and structure (mesh only)") : tr(locale, "描述外形、结构、材质与风格", "Describe shape, structure, material, and style")}
       />
       <div className="modeling3d-samples">
         {MODELING_SAMPLES[provider].map((sample) => <button type="button" key={sample} disabled={busy} onClick={() => setPrompt(sample)}>{sample}</button>)}
@@ -96,7 +97,7 @@ export default function Modeling3dPanel({ locale, provider: fixedProvider, onImp
             <a href={job.modelUrl} download><Download size={14} /> GLB</a>
             {onImport && <button type="button" disabled={importing} onClick={async () => {
               setImporting(true); setError(null);
-              try { await onImport(job.modelUrl!, provider); }
+              try { await onImport(job.modelUrl!, job.provider, job.taskId); }
               catch (reason) { setError(reason instanceof Error ? reason.message : tr(locale, "保存失败", "Save failed")); }
               finally { setImporting(false); }
             }}>{importing ? <LoaderCircle className="spin" size={13} /> : <Save size={13} />}{tr(locale, "保存到资源", "Save to assets")}</button>}
